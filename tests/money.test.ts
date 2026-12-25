@@ -238,6 +238,7 @@ describe('chips and cash value', () => {
     rejects(s, { type: 'setChips', chips: [chip(5), chip(5)] }, /same value/i);
     rejects(s, { type: 'setChips', chips: [chip(0)] }, /whole number/i);
     rejects(s, { type: 'setChips', chips: [chip(1.5)] }, /whole number/i);
+    rejects(s, { type: 'setChips', chips: [chip(LIMITS.chipValue + 1)] }, /at most/i);
   });
 
   it('sets and clears the cash value without changing balances', () => {

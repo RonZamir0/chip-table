@@ -49,6 +49,7 @@ export const LIMITS = {
   /** Most points a whole game can hold. Keeps cash totals exact and numbers readable. */
   points: 999_999_999,
   cents: 100_000,
+  chipValue: 1_000_000,
 } as const;
 
 /** An action that is not allowed. The message is written for the people at the table. */
@@ -211,7 +212,10 @@ export function reduce(s: State, a: Action): State {
     case 'setChips': {
       if (a.chips.length === 0) fail('Keep at least one chip.');
       if (a.chips.length > LIMITS.chips) fail(`Use at most ${LIMITS.chips} chips.`);
-      for (const c of a.chips) checkAmount(c.value, 'Each chip value');
+      for (const c of a.chips) {
+        checkAmount(c.value, 'Each chip value');
+        if (c.value > LIMITS.chipValue) fail(`Chips can be worth at most ${formatPoints(LIMITS.chipValue)}.`);
+      }
       if (new Set(a.chips.map((c) => c.value)).size !== a.chips.length) fail('Two chips have the same value.');
       const chips = a.chips.map(({ value, color }) => ({ value, color })).sort((x, y) => x.value - y.value);
       return { ...s, chips };
