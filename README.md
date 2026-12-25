@@ -102,7 +102,9 @@ screen awake.
 
 ## Known gaps
 - Never tested on a real iPad. The WebKit tests use a desktop build that Playwright froze for
-  macOS 14, and offline is tested only in Chromium.
+  macOS 14.
+- Quitting the whole browser and reopening it offline is tested only in Chromium. In WebKit the tests
+  switch the site off and open a new page, because that build cannot keep offline files across a quit.
 - Settle up keeps payments few, always fewer than the number of players who are up or down, but it
   does not search for the smallest possible number.
 - One device only, with no backup or export.

@@ -1,4 +1,4 @@
-import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { chromium, expect, test, webkit, type BrowserContext, type Page } from '@playwright/test';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -58,14 +58,31 @@ let site: Site;
 let profile: string;
 let context: BrowserContext | null;
 
-/** Opens a browser on the same profile, like launching the app from the Home Screen. */
+const isWebkit = () => test.info().project.name === 'webkit-offline';
+
+/**
+ * Opens the app, like tapping its Home Screen icon. In Chromium each launch is a new browser on the
+ * same saved profile. This WebKit build cannot store anything for service workers in a saved
+ * profile, not even for a blank page, so there the browser stays open and only the page is new.
+ */
 async function open(): Promise<Page> {
-  context = await chromium.launchPersistentContext(profile, { viewport: { width: 1180, height: 820 }, hasTouch: true });
-  const page = context.pages()[0]!;
+  const options = { viewport: { width: 1180, height: 820 }, hasTouch: true };
+  if (isWebkit()) context ??= await (await webkit.launch()).newContext(options);
+  else context = await chromium.launchPersistentContext(profile, options);
+  const page = context.pages()[0] ?? await context.newPage();
   await page.goto(site.url);
   return page;
 }
-const quit = async () => { await context?.close(); context = null; };
+async function quit(): Promise<void> {
+  if (isWebkit()) for (const page of context!.pages()) await page.close();
+  else await shutDown();
+}
+async function shutDown(): Promise<void> {
+  const browser = context?.browser();
+  await context?.close();
+  await browser?.close();
+  context = null;
+}
 const offlineLabel = (page: Page) => page.getByTestId('offline');
 
 test.beforeEach(async () => {
@@ -74,7 +91,7 @@ test.beforeEach(async () => {
   await site.start();
 });
 test.afterEach(async () => {
-  await quit();
+  await shutDown();
   await site.stop();
   for (const dir of [site.dir, profile]) rmSync(dir, { recursive: true, force: true });
 });
@@ -85,12 +102,13 @@ test('load once, go offline, close, reopen and keep playing', async () => {
   await addPlayers(page, [['Ana', 1000], ['Ben', 1000]]);
   await bet(page, 'Ana', 100);
 
+  // The site is really gone. Chromium also gets told it is offline, but in WebKit that switch breaks
+  // Playwright's own navigation, service worker or not.
   await site.stop();
-  await context!.setOffline(true);
   await quit();
-
   page = await open();
-  await context!.setOffline(true);
+  if (!isWebkit()) await context!.setOffline(true);
+  await expect(fetch(site.url)).rejects.toThrow();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await expect(offlineLabel(page)).toHaveText('Ready for offline use');
@@ -279,8 +297,12 @@ test('the offline label fits on every screen size', async () => {
   for (const [name, size] of Object.entries(SCREENS)) {
     await page.setViewportSize(size);
     expect(await problems(page), name).toEqual([]);
-    const label = (await offlineLabel(page).boundingBox())!;
-    expect(label.x + label.width, name).toBeLessThanOrEqual(size.width);
+    // Read in one step, because turning the screen redraws the bar.
+    const label = await page.evaluate(() => {
+      const { right, height } = document.querySelector('.offline')!.getBoundingClientRect();
+      return { right, height };
+    });
+    expect(label.right, name).toBeLessThanOrEqual(size.width);
     expect(label.height, name).toBeLessThan(44);
     await page.screenshot({ path: `screenshots/offline-label-${name}.png` });
   }
