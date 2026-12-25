@@ -46,37 +46,7 @@ a public repository.
 
 1. Push this project to a GitHub repository.
 2. In the repository, open Settings → Pages and set Source to **GitHub Actions**.
-3. Add this as `.github/workflows/deploy.yml` and push:
-
-```yaml
-name: Deploy
-on:
-  push:
-    branches: [main]
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-      - id: deployment
-        uses: actions/deploy-pages@v4
-```
+3. Push to `main`. `.github/workflows/deploy.yml` runs the unit tests, builds, and deploys every time.
 
 Always open the address with its trailing slash: `https://you.github.io/any-repo-name/`.
 
