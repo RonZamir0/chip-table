@@ -31,12 +31,21 @@ async function sha256(body) {
 async function servingVersion() {
   const pointer = await (await caches.open(POINTER)).match(POINTER_KEY);
   const version = pointer ? await pointer.text() : VERSION;
-  return (await caches.has(cacheName(version))) ? version : VERSION;
+  return (await isInstalled(version)) ? version : VERSION;
 }
 
 /** @param {string} version */
 async function serve(version) {
   await (await caches.open(POINTER)).put(POINTER_KEY, new Response(version));
+}
+
+/**
+ * True if this version's files were stored. The list is written last, so it marks a finished install.
+ * @param {string} version
+ */
+async function isInstalled(version) {
+  const name = cacheName(version);
+  return (await caches.has(name)) && (await (await caches.open(name)).match(MANIFEST_KEY)) !== undefined;
 }
 
 /** Downloads every file, and refuses the whole version if any of them is not exactly what was built. */
@@ -79,12 +88,18 @@ async function verifyOrRepair() {
 /** Switches to this worker's version. Returns true if that changed anything. */
 async function useLatest() {
   const before = await servingVersion();
-  if (!(await caches.has(cacheName(VERSION)))) return false;
+  // Already current. Other storage may belong to a newer version that is still installing.
+  if (before === VERSION) return false;
+  if (!(await isInstalled(VERSION))) {
+    // The files are gone. Fetch them again, but switch next time: a game may start meanwhile.
+    await install();
+    return false;
+  }
   await serve(VERSION);
   for (const name of await caches.keys()) {
     if (name.startsWith(PREFIX) && name !== POINTER && name !== cacheName(VERSION)) await caches.delete(name);
   }
-  return before !== VERSION;
+  return true;
 }
 
 sw.addEventListener('install', (event) => {

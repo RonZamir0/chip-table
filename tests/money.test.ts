@@ -47,6 +47,14 @@ describe('players', () => {
     rejects(initialState(), { type: 'addPlayer', name: 'Ana', buyIn }, /whole number|too large/i);
   });
 
+  it('limits the points in a whole game, however they are bought', () => {
+    const s = table(LIMITS.points - 10, 5);
+    rejects(s, { type: 'addPlayer', name: 'Big', buyIn: 6 }, /too large/i);
+    rejects(s, { type: 'rebuy', id: 2, amount: 6 }, /too large/i);
+    rejects(s, { type: 'newGame', ids: [1, 2], buyIn: LIMITS.points - 1 }, /too large/i);
+    expect(run([{ type: 'rebuy', id: 2, amount: 5 }], s).players[1]!.stack).toBe(10);
+  });
+
   it('seats at most 10, and removing someone frees the seat', () => {
     const s = table(...Array<number>(10).fill(100));
     rejects(s, { type: 'addPlayer', name: 'Eleventh', buyIn: 100 }, /10/);

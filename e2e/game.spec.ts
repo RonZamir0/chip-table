@@ -166,6 +166,49 @@ test('new chips change the bet buttons and nothing else', async ({ page }) => {
   await expectTile(page, 'Ana', '1,000', '0');
 });
 
+test('unsaved edits in the Table dialog are kept, not silently dropped', async ({ page }) => {
+  await page.goto('./');
+  await addPlayers(page, [['Ana', 1000], ['Ben', 1000]]);
+  await tapButton(page, 'Table');
+
+  // A typed name survives a tap outside, and Done points at Add.
+  await page.locator('#new-name').fill('Cy');
+  await page.touchscreen.tap(20, 500);
+  await expect(page.locator('#new-name')).toHaveValue('Cy');
+  await tapButton(page, 'Done');
+  await expect(notice(page)).toContainText('Tap Add to seat Cy');
+  await page.locator('#new-name').fill('');
+
+  // Done saves a changed chip or cash value, and stays open if it is not valid.
+  await page.getByRole('tab', { name: 'Chips' }).tap();
+  await page.locator('[data-chip="0"]').fill('0');
+  await tapButton(page, 'Done');
+  await expect(notice(page)).toContainText('whole number');
+  await page.locator('[data-chip="0"]').fill('500');
+  await page.getByRole('tab', { name: 'Cash value' }).tap();
+  await page.locator('#cash').fill('1000');
+  await tapButton(page, 'Save');
+  await tapButton(page, 'Save');
+  await expect(notice(page)).toHaveText('Cash value saved');
+  await page.locator('#cash').fill('0.5');
+  await tapButton(page, 'Done');
+  await expect(page.locator('dialog')).not.toBeVisible();
+  await tile(page, 'Ana').tap();
+  await expect(page.locator('.chips .chip')).toHaveText(['5', '10', '25', '100', '500']);
+  await tapButton(page, 'Add 100');
+  await page.getByTestId('confirm').tap();
+  await expectTile(page, 'Ana', '900', '−100 (−$50.00)');
+
+  // Half-edited names do not get in the way of removing someone.
+  await tapButton(page, 'Undo');
+  await tile(page, 'Ana').tap();
+  await tapButton(page, 'Manage Ana');
+  await page.locator('#rename').fill('Anna');
+  await tapButton(page, 'Remove from table');
+  await expect(page.locator('dialog')).not.toBeVisible();
+  await expect(page.locator('.tile')).toHaveCount(1);
+});
+
 test('new game asks first, keeps the chosen players, and can be undone', async ({ page }) => {
   await page.goto('./');
   await addPlayers(page, [['Ana', 1000], ['Ben', 1000], ['Cy', 1000]]);

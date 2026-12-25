@@ -34,8 +34,8 @@ function parse(raw: string): Game {
   if (checksum(box.data) !== box.sum) throw new Error('Checksum mismatch');
   const game = JSON.parse(box.data) as Game;
   // Replays every action, so a save that breaks the rules counts as unreadable too.
-  for (const round of game.previous ? [game, game.previous] : [game]) {
-    if (checkMoney(currentState(round)).length > 0) throw new Error('Balances do not add up');
+  for (let g: Game | null = game; g; g = g.previous) {
+    if (checkMoney(currentState(g)).length > 0) throw new Error('Balances do not add up');
   }
   return game;
 }

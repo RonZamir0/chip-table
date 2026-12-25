@@ -9,7 +9,8 @@ ads or analytics.
 - **Bet:** tap a player, tap chips, tap Bet. *Same* repeats the last bet anyone made.
 - **Pay out:** tap the pot, tap the winner, tap Give. Tap two or more winners to split.
 - **Rebuy, cash out, rename, remove:** tap a player, then Manage.
-- **Undo** reverses the last action, one at a time, back to the start. It also reverses New game.
+- **Undo** reverses the last action, one at a time, including New game. Earlier games stay
+  available until about 4,000 actions have been stored.
 - **Settle up** shows who pays whom. The pot has to be empty first.
 
 *Cash out* keeps the seat. *Remove* cashes out any chips and frees it. Both still count when you
@@ -98,6 +99,15 @@ This has not been tested on a real iPad. Do this once before relying on it, on i
 
 For game night, set Settings → Display & Brightness → Auto-Lock to Never. The app does not keep the
 screen awake.
+
+## Known gaps
+- Never tested on a real iPad. The WebKit tests use a desktop build that Playwright froze for
+  macOS 14, and offline is tested only in Chromium.
+- Settle up keeps payments few, always fewer than the number of players who are up or down, but it
+  does not search for the smallest possible number.
+- One device only, with no backup or export.
+- Undo has no redo.
+- Cash value is in whole cents and dollars only.
 
 ## Your data
 The game lives only on this iPad, in the Home Screen app's storage. Every action is saved

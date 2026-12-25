@@ -189,6 +189,89 @@ test('notices a missing file, and repairs it when online', async () => {
   await expect(offlineLabel(page)).toHaveText('Ready for offline use');
 });
 
+test('notices a stored file that was changed', async () => {
+  const page = await open();
+  await expect(offlineLabel(page)).toHaveText('Ready for offline use');
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      if (await cache.match('icon-512.png')) await cache.put('icon-512.png', new Response('damaged'));
+    }
+  });
+  await site.stop();
+  await page.reload();
+  await expect(offlineLabel(page)).toHaveText('Not ready for offline use');
+});
+
+test('a new game started while an update is still installing does not lose that update', async () => {
+  const page = await open();
+  await expect(offlineLabel(page)).toHaveText('Ready for offline use');
+  site.publishUpdate();
+  // Ask the current version to switch at the exact moment the new version's storage appears.
+  await page.evaluate(async () => {
+    const old = navigator.serviceWorker.controller!;
+    const registration = (await navigator.serviceWorker.getRegistration())!;
+    void registration.update();
+    while ((await caches.keys()).length < 3) await new Promise((r) => setTimeout(r, 0));
+    await new Promise((resolve) => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = resolve;
+      old.postMessage('use-latest', [port2]);
+    });
+  });
+  await expect.poll(() => page.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    return !r?.installing && !r?.waiting && r?.active?.state === 'activated';
+  })).toBe(true);
+  await page.reload().catch(() => {});
+  await expect(page).toHaveTitle('Version 2');
+});
+
+test('an update whose files went missing is downloaded again', async () => {
+  const page = await open();
+  await expect(offlineLabel(page)).toHaveText('Ready for offline use');
+  await addPlayers(page, [['Ana', 1000], ['Ben', 1000]]);
+  const mine = await page.evaluate(() => caches.keys());
+  site.publishUpdate();
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    return (await caches.keys()).length === 3 && !r?.installing && !r?.waiting;
+  })).toBe(true);
+  await page.evaluate(async (keep) => {
+    for (const name of await caches.keys()) if (!keep.includes(name)) await caches.delete(name);
+  }, mine);
+  const newGame = async () => {
+    await tapButton(page, 'Table');
+    await tapButton(page, 'New game…');
+    await tapButton(page, 'Start new game');
+  };
+  await newGame();
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(3);
+  await expect(page).toHaveTitle('Chip Table');
+  await page.reload();
+  await expect(page).toHaveTitle('Version 2');
+});
+
+test('an update never reloads the page while saving is failing', async () => {
+  const page = await open();
+  await expect(offlineLabel(page)).toHaveText('Ready for offline use');
+  await addPlayers(page, [['Ana', 1000], ['Ben', 1000]]);
+  site.publishUpdate();
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(3);
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('full'); }; });
+  await bet(page, 'Ana', 100, 100);
+  await tapButton(page, 'Table');
+  await tapButton(page, 'New game…');
+  await tapButton(page, 'Start new game');
+  await expect(page.getByRole('alert')).toContainText('could not be saved');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveTitle('Chip Table');
+  await tapButton(page, 'Undo');
+  await expect(pot(page)).toContainText('200');
+});
+
 test('the offline label fits on every screen size', async () => {
   const page = await open();
   await expect(offlineLabel(page)).toHaveText('Ready for offline use');

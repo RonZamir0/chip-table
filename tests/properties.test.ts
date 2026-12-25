@@ -27,6 +27,7 @@ const action: fc.Arbitrary<Action> = fc.oneof(
   { weight: 9, arbitrary: fc.record({ type: fc.constant('bet' as const), id, amount }) },
   { weight: 6, arbitrary: fc.record({ type: fc.constant('payout' as const), to: ids, amount, remainderTo: id }) },
   { weight: 3, arbitrary: fc.record({ type: fc.constant('ante' as const), ids, amount }) },
+  { weight: 1, arbitrary: fc.record({ type: fc.constant('newGame' as const), ids: fc.uniqueArray(fc.integer({ min: 1, max: 4 }), { minLength: 1 }), buyIn: amount }) },
   { weight: 1, arbitrary: fc.record({ type: fc.constant('setCashValue' as const), cents: fc.option(amount) }) },
   { weight: 1, arbitrary: fc.record({ type: fc.constant('setChips' as const), chips: fc.array(fc.record({ value: amount, color: fc.constant('red' as const) }), { maxLength: 4 }) }) },
 );

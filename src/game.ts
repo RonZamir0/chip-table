@@ -4,9 +4,18 @@ import { checkMoney, formatPoints, initialState, isSeated, reduce, type Action, 
 
 export interface Entry { readonly at: number; readonly action: Action }
 export interface Round { readonly base: State; readonly log: readonly Entry[] }
-/** `previous` is the game before the last New game, so that New game can be undone. */
-export interface Game extends Round { readonly previous: Round | null }
+/** `previous` is the game before this one, and so on back, so that every New game can be undone. */
+export interface Game extends Round { readonly previous: Game | null }
 export interface HistoryLine { readonly at: number; readonly text: string }
+
+/** Earlier games are kept up to this many actions, so that saves always fit. The last one is always kept. */
+export const MAX_OLD_ACTIONS = 4000;
+
+function trim(game: Game, room: number): Game {
+  const left = room - game.log.length;
+  const { previous } = game;
+  return { ...game, previous: previous && previous.log.length <= left ? trim(previous, left) : null };
+}
 
 const states = new WeakMap<Round, State>();
 
@@ -31,7 +40,7 @@ export function currentState(round: Round): State {
 export function apply(game: Game, action: Action, at: number): Game {
   const state = step(currentState(game), action);
   const next: Game = action.type === 'newGame'
-    ? { base: state, log: [], previous: { base: game.base, log: game.log } }
+    ? { base: state, log: [], previous: trim(game, MAX_OLD_ACTIONS) }
     : { ...game, log: [...game.log, { at, action }] };
   states.set(next, state);
   return next;
@@ -42,7 +51,7 @@ export const canUndo = (game: Game): boolean => game.log.length > 0 || game.prev
 
 export function undo(game: Game): { game: Game; undone: string } | null {
   if (game.log.length === 0) {
-    return game.previous && { game: { ...game.previous, previous: null }, undone: 'New game' };
+    return game.previous && { game: game.previous, undone: 'New game' };
   }
   const undone = history(game)[0]?.text ?? '';
   return { game: { ...game, log: game.log.slice(0, -1) }, undone };
@@ -72,7 +81,10 @@ function describe(before: State, a: Action, after: State): string {
       return p && !isSeated(p) ? `${p.name} came back with ${pts(a.amount)}` : `${name(a.id)} rebought ${pts(a.amount)}`;
     }
     case 'cashOut': return `${name(a.id)} cashed out ${pts(player(a.id)?.stack ?? 0)}`;
-    case 'remove': return `${name(a.id)} left with ${pts(player(a.id)?.stack ?? 0)}`;
+    case 'remove': {
+      const stack = player(a.id)?.stack ?? 0;
+      return stack > 0 ? `${name(a.id)} left with ${pts(stack)}` : `${name(a.id)} left the table`;
+    }
     case 'bet': return a.amount === player(a.id)?.stack
       ? `${name(a.id)} went all in with ${pts(a.amount)}`
       : `${name(a.id)} bet ${pts(a.amount)}`;

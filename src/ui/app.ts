@@ -69,7 +69,8 @@ export function startApp(root: HTMLElement, store: Store, onNewGame: () => void)
         return false;
       }
       notice = null;
-      if (action.type === 'newGame') onNewGame();
+      // An update reloads the page, which would lose anything that could not be saved.
+      if (action.type === 'newGame' && !saveFailed) onNewGame();
       return true;
     },
     notify,
@@ -152,7 +153,14 @@ export function startApp(root: HTMLElement, store: Store, onNewGame: () => void)
   }
 
   modal.addEventListener('cancel', (e) => { e.preventDefault(); close(ctx); });
-  modal.addEventListener('click', (e) => { if (e.target === modal) close(ctx); });
+  // The first tap outside a text field only puts the keyboard away.
+  let typing = false;
+  modal.addEventListener('pointerdown', () => { typing = document.activeElement instanceof HTMLInputElement; });
+  modal.addEventListener('click', (e) => {
+    if (e.target !== modal) return;
+    if (typing) (document.activeElement as HTMLElement | null)?.blur();
+    else close(ctx);
+  });
   portrait.addEventListener('change', render);
   // Another tab changed the game. Follow it rather than overwrite it.
   window.addEventListener('storage', () => {

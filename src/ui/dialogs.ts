@@ -1,4 +1,4 @@
-import { formatCents, parseCents } from '../format.ts';
+import { centsInput, formatCents, parseCents } from '../format.ts';
 import { history } from '../game.ts';
 import { CHIP_COLORS, formatPoints, isSeated, LIMITS, net, settle, type Player } from '../money.ts';
 import { chipFace } from './center.ts';
@@ -27,8 +27,31 @@ const pointsField = (label: string, value: string, oninput: (v: string) => void,
 const form = (onsubmit: () => void, ...children: Child[]) =>
   h('form', { class: 'row', onsubmit: (e: SubmitEvent) => { e.preventDefault(); onsubmit(); } }, ...children);
 
+const chipDraft = (ctx: Context) => ctx.state.chips.map((c) => ({ value: String(c.value), color: c.color }));
+
+/** Saves edits that were typed but not saved. False, with a message, if they need attention first. */
+function finishEdits(ctx: Context): boolean {
+  const d = ctx.dialog;
+  if (d?.kind === 'players' && d.name.trim()) {
+    ctx.notify(`Tap Add to seat ${d.name.trim()}, or clear the name.`, 'error');
+    return false;
+  }
+  if (d?.kind === 'chips' && JSON.stringify(d.draft) !== JSON.stringify(chipDraft(ctx))) return saveChips(ctx, d);
+  if (d?.kind === 'cash' && d.text.trim() && d.text !== centsInput(ctx.state.centsPerPoint)) {
+    return ctx.act({ type: 'setCashValue', cents: parseCents(d.text) ?? NaN });
+  }
+  if (d?.kind === 'player') {
+    const p = ctx.state.players.find((x) => x.id === d.id);
+    if (p && isSeated(p) && d.name.trim() && d.name.trim() !== p.name) return ctx.act({ type: 'rename', id: d.id, name: d.name });
+  }
+  return true;
+}
+
+const saveChips = (ctx: Context, d: Of<'chips'>): boolean =>
+  ctx.act({ type: 'setChips', chips: d.draft.map((c) => ({ value: parsePoints(c.value), color: c.color })) });
+
 export function close(ctx: Context): void {
-  ctx.dialog = null;
+  if (finishEdits(ctx)) ctx.dialog = null;
   ctx.render();
 }
 
@@ -56,21 +79,23 @@ const sheet = (ctx: Context, title: string, ...children: Child[]) =>
 
 function setup(ctx: Context, active: 'players' | 'chips' | 'cash', body: HTMLElement): HTMLElement {
   const tab = (kind: typeof active, label: string, open: () => void) =>
-    button(label, () => { open(); ctx.render(); }, { role: 'tab', 'aria-selected': String(kind === active) });
+    button(label, () => { if (finishEdits(ctx)) open(); ctx.render(); }, { role: 'tab', 'aria-selected': String(kind === active) });
   return sheet(ctx, 'Table',
     h('div', { class: 'tabs', role: 'tablist' },
       tab('players', 'Players', () => openPlayers(ctx)),
       tab('chips', 'Chips', () => {
-        ctx.dialog = { kind: 'chips', draft: ctx.state.chips.map((c) => ({ value: String(c.value), color: c.color })) };
+        ctx.dialog = { kind: 'chips', draft: chipDraft(ctx) };
       }),
       tab('cash', 'Cash value', () => {
         const cents = ctx.state.centsPerPoint;
-        ctx.dialog = { kind: 'cash', text: cents === null ? '' : formatCents(cents).slice(1) };
+        ctx.dialog = { kind: 'cash', text: centsInput(cents) };
       })),
     h('div', { class: 'sheet-body' }, body),
     h('footer', { class: 'sheet-foot' },
       button('New game…', () => {
-        ctx.dialog = { kind: 'newGame', ids: ctx.state.players.filter(isSeated).map((p) => p.id), buyIn: lastBuyIn(ctx) };
+        if (finishEdits(ctx)) {
+          ctx.dialog = { kind: 'newGame', ids: ctx.state.players.filter(isSeated).map((p) => p.id), buyIn: lastBuyIn(ctx) };
+        }
         ctx.render();
       }, { class: 'btn danger' })));
 }
@@ -106,7 +131,8 @@ function players(ctx: Context, d: Of<'players'>): HTMLElement {
 function player(ctx: Context, d: Of<'player'>): HTMLElement {
   const p = ctx.state.players.find((x) => x.id === d.id)!;
   const leave = () => {
-    if (d.back) openPlayers(ctx);
+    if (!finishEdits(ctx)) ctx.render();
+    else if (d.back) openPlayers(ctx);
     else close(ctx);
   };
   const run = (ok: boolean) => { if (ok) { ctx.center = { mode: 'idle' }; leave(); } else ctx.render(); };
@@ -132,8 +158,8 @@ function player(ctx: Context, d: Of<'player'>): HTMLElement {
 
 function chips(ctx: Context, d: Of<'chips'>): HTMLElement {
   const save = () => {
-    if (ctx.act({ type: 'setChips', chips: d.draft.map((c) => ({ value: parsePoints(c.value), color: c.color })) })) {
-      d.draft = ctx.state.chips.map((c) => ({ value: String(c.value), color: c.color }));
+    if (saveChips(ctx, d)) {
+      d.draft = chipDraft(ctx);
       ctx.notify('Chips saved');
     }
     ctx.render();
@@ -165,7 +191,7 @@ function cash(ctx: Context, d: Of<'cash'>): HTMLElement {
   const { centsPerPoint } = ctx.state;
   const save = (cents: number | null) => {
     if (ctx.act({ type: 'setCashValue', cents })) {
-      d.text = cents === null ? '' : formatCents(cents).slice(1);
+      d.text = centsInput(cents);
       ctx.notify(cents === null ? 'Cash value turned off' : 'Cash value saved');
     }
     ctx.render();

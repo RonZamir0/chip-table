@@ -46,13 +46,31 @@ describe('saving', () => {
     expect(names(undo(loaded)!.game)).toEqual(['P1', 'P2', 'P3']);
   });
 
-  it('keeps alternating slots after a reload, so the previous save always survives', () => {
-    saveSteps(2);
+  // Odd and even counts leave the newest save in different slots.
+  it.each([1, 2, 3, 4])('after %i saves and a reload, the next save never replaces the newest one', (count) => {
+    saveSteps(count);
+    const before = Array.from({ length: count }, (_, i) => `P${i + 1}`);
     const store = openStore(kv);
-    const g = add(store.load().game, 'P3');
-    store.save(g);
+    store.save(add(store.load().game, 'Next'));
+    expect(names(openStore(kv).load().game)).toEqual([...before, 'Next']);
     kv.data.set(newestSlot(), 'garbage');
-    expect(names(openStore(kv).load().game)).toEqual(['P1', 'P2']);
+    expect(names(openStore(kv).load().game)).toEqual(before);
+  });
+
+  it('refuses a save whose balances do not add up, even if it is otherwise intact', () => {
+    const g = saveSteps(2);
+    const store = openStore(kv);
+    store.load();
+    store.save({ ...g, base: { ...g.base, pot: 5 }, log: [] });
+    expect(openStore(kv).load().status).toBe('recovered');
+  });
+
+  it('keeps every earlier game that can still be undone', () => {
+    let g = saveSteps(2);
+    for (const buyIn of [10, 20]) g = apply(g, { type: 'newGame', ids: [1], buyIn }, 0);
+    openStoreAndSave(g);
+    const back = undo(undo(openStore(kv).load().game)!.game)!.game;
+    expect(names(back)).toEqual(['P1', 'P2']);
   });
 
   it.each([
