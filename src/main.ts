@@ -1,4 +1,5 @@
 import './styles.css';
+import { startOffline, updateNow } from './offline.ts';
 import { openStore } from './storage.ts';
 import { startApp } from './ui/app.ts';
 
@@ -8,4 +9,5 @@ for (const type of ['gesturestart', 'gesturechange', 'dblclick']) {
 }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-startApp(document.querySelector<HTMLElement>('#app')!, openStore(localStorage), () => {});
+const app = startApp(document.querySelector<HTMLElement>('#app')!, openStore(localStorage), () => void updateNow());
+if (import.meta.env.PROD) void startOffline(app);

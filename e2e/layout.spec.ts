@@ -1,44 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
-import { addPlayers, bet, notice, pot, tapButton, tile } from './helpers.ts';
-
-/** Text cut off by its box, controls off screen or covering each other, and targets under 44pt. */
-const problems = (page: Page) => page.evaluate(() => {
-  const found: string[] = [];
-  const scope = document.querySelector('dialog[open]') ?? document.body;
-  const visible = [...scope.querySelectorAll<HTMLElement>('*')].filter((e) => e.checkVisibility() && !e.closest('.notice'));
-  for (const e of visible) {
-    const what = `${e.className || e.tagName}: "${e.textContent?.slice(0, 40)}"`;
-    const inline = getComputedStyle(e).display === 'inline';
-    // The longest name in the widest letter may end in an ellipsis. Every other name must fit.
-    const ellipsis = e.matches('.tile-name') && e.textContent === 'WWWWWWWWWWWWWW';
-    if (!inline && !ellipsis && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0) found.push(`too wide ${what}`);
-    if (!inline && e.scrollHeight > e.clientHeight + 1 && !e.matches('.sheet-body, output, h1, h2, .pot-amount, .tile-stack')) found.push(`too tall ${what}`);
-  }
-  const controls = visible.filter((e) => e.matches('button, input, select'));
-  const boxes = controls.map((e) => ({ e, r: e.getBoundingClientRect() }));
-  for (const { e, r } of boxes) {
-    const what = `"${e.getAttribute('aria-label') ?? e.textContent}"`;
-    if (r.width < 44 || r.height < 44) found.push(`small target ${what} ${r.width}x${r.height}`);
-    if (!e.closest('.sheet-body') && (r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)) found.push(`off screen ${what}`);
-  }
-  for (const [i, a] of boxes.entries()) {
-    for (const b of boxes.slice(i + 1)) {
-      if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) {
-        found.push(`overlap ${a.e.textContent} / ${b.e.textContent}`);
-      }
-    }
-  }
-  return found;
-});
+import { expect, test } from '@playwright/test';
+import { addPlayers, bet, notice, pot, problems, SCREENS, tapButton, tile } from './helpers.ts';
 
 const NAMES = ['Ana', 'Ben', 'Maximilianaaaa', 'Dee', 'Eli', 'Fay', 'Gus', 'WWWWWWWWWWWWWW', 'Ivy', 'Jo'];
-const SCREENS = {
-  landscape: { width: 1180, height: 820 },
-  // iPad mini with room taken by the status bar, the tightest full-screen case.
-  'landscape-small': { width: 1024, height: 744 },
-  portrait: { width: 820, height: 1180 },
-  'portrait-small': { width: 744, height: 1109 },
-};
 
 for (const [name, viewport] of Object.entries(SCREENS)) {
   for (const count of [2, 4, 10]) {
